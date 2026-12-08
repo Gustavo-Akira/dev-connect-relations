@@ -85,6 +85,26 @@ go run ./cmd/api
 
 - It is recommended to add healthcheck endpoints (liveness/readiness) when orchestrating with Kubernetes.
 
+**Profile ID uniqueness**
+
+Startup creates a uniqueness constraint on `Profile.id` before accepting requests
+or consuming events. Repeated creates return the stored profile without replacing
+its name. This does not change how Kafka offsets are committed.
+
+If an existing database may contain duplicates, check it before upgrading:
+
+```cypher
+MATCH (p:Profile)
+WHERE p.id IS NOT NULL
+WITH p.id AS id, count(*) AS occurrences
+WHERE occurrences > 1
+RETURN id, occurrences;
+```
+
+If duplicates exist, startup fails rather than discarding profiles or relationships.
+Reconcile the duplicate nodes and their relationships before restarting. The
+configured Neo4j user must be authorized to create the constraint.
+
 **Tests**
 
 - Unit tests are organized by package (domain, adapters, application).
