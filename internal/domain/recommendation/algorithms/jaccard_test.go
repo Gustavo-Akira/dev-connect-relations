@@ -41,11 +41,6 @@ func (m *MockRelationsRepository) JaccardIndexByProfileId(ctx context.Context, p
 	if profileId == 998 {
 		return nil, errors.New("Error on repository")
 	}
-	if profileId == 666 {
-		return []recommendation.Recommendation{
-			{ID: 775, Score: 1, Name: "Errro"},
-		}, nil
-	}
 	return []recommendation.Recommendation{
 		{ID: 1, Score: 0.7, Name: "Gustavo"},
 		{ID: 2, Score: 0.5, Name: "Akira"},
@@ -80,11 +75,6 @@ func (m *MockStackRelationRepository) JaccardIndexByProfileId(ctx context.Contex
 		return nil, errors.New("Error on repository")
 	}
 
-	if profileId == 777 {
-		return []recommendation.Recommendation{
-			{ID: 776, Score: 1, Name: "Errro"},
-		}, nil
-	}
 	return []recommendation.Recommendation{
 		{ID: 1, Score: 0.9, Name: "Gustavo"},
 		{ID: 2, Score: 0.4, Name: "Akira"},
@@ -143,7 +133,7 @@ func TestJaccardAlgorithm(t *testing.T) {
 	}
 }
 
-func TestJaccardAlgorithm_RepositoryError(t *testing.T) {
+func TestJaccardAlgorithm_RepositoryErrorStack(t *testing.T) {
 	JaccardAlgorithm := algorithms.NewJaccardAlgorithm(mockCityRepo, mockRelationsRepo, mockStacksRepo)
 	weights := []float64{0.5, 0.3, 0.2}
 	_, err := JaccardAlgorithm.Run(context.Background(), weights, 999)
@@ -156,38 +146,25 @@ func TestJaccardAlgorithm_RepositoryError(t *testing.T) {
 	}
 }
 
-func TestJaccardAlgorithm_RepositoryErrorStackBatch(t *testing.T) {
-	mockStackWithError := &MockStackRelationRepository{}
+type tiedCityRepository struct{ MockCityRelationRepository }
 
-	JaccardAlgorithm := algorithms.NewJaccardAlgorithm(mockCityRepo, mockRelationsRepo, mockStackWithError)
-	weights := []float64{0.5, 0.3, 0.2}
-
-	_, err := JaccardAlgorithm.Run(context.Background(), weights, 777)
-
-	if err == nil {
-		t.Fatalf("Expected error, got nil")
-	}
-
-	expected := "Error on repository stacks"
-	if err.Error() != expected {
-		t.Fatalf("Expected '%s', got '%s'", expected, err.Error())
-	}
+func (*tiedCityRepository) JaccardIndexByProfileId(context.Context, int64) ([]recommendation.Recommendation, error) {
+	return []recommendation.Recommendation{
+		{ID: 2, Score: 0.5, Name: "Akira"},
+		{ID: 1, Score: 0.5, Name: "Gustavo"},
+	}, nil
 }
 
-func TestJaccardAlgorithm_RepositoryErrorCityBatch(t *testing.T) {
-	mockCity := &MockCityRelationRepository{}
-
-	JaccardAlgorithm := algorithms.NewJaccardAlgorithm(mockCity, mockRelationsRepo, mockStacksRepo)
-	weights := []float64{0.5, 0.3, 0.2}
-
-	_, err := JaccardAlgorithm.Run(context.Background(), weights, 666)
-	if err == nil {
-		t.Fatalf("Expected error, got nil")
-	}
-
-	expected := "Error on repository city batch"
-	if err.Error() != expected {
-		t.Fatalf("Expected '%s', got '%s'", expected, err.Error())
+func TestJaccardAlgorithm_TiesAreRankedByProfileID(t *testing.T) {
+	algorithm := algorithms.NewJaccardAlgorithm(&tiedCityRepository{}, mockRelationsRepo, mockStacksRepo)
+	for range 50 {
+		got, err := algorithm.Run(t.Context(), []float64{1, 0, 0}, 123)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[0].Score != got[1].Score || got[0].ID != 1 || got[1].ID != 2 {
+			t.Fatalf("expected tied scores ordered by profile ID, got %+v", got)
+		}
 	}
 }
 

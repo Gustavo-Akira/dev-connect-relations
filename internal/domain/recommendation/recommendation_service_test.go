@@ -19,27 +19,44 @@ func (m *MockRecommendationAlgorithm) Run(ctx context.Context, weights []float64
 	}, nil
 }
 
+type readModelFunc func(context.Context, []recommendation.AggregatedScore) ([]recommendation.RecommendationReadModel, error)
+
+func (f readModelFunc) EnrichRecommendations(ctx context.Context, scores []recommendation.AggregatedScore) ([]recommendation.RecommendationReadModel, error) {
+	return f(ctx, scores)
+}
+
 func TestGetRecommendationByProfileId(t *testing.T) {
-	mockAlgorithm := &MockRecommendationAlgorithm{}
 	service := &recommendation.RecommendationService{
-		RecommendationAlgorithm: mockAlgorithm,
+		RecommendationAlgorithm: &MockRecommendationAlgorithm{},
+		Read: readModelFunc(func(_ context.Context, scores []recommendation.AggregatedScore) ([]recommendation.RecommendationReadModel, error) {
+			if len(scores) != 2 || scores[0].ID != 2 || scores[0].Score != 0.8 || scores[1].ID != 3 || scores[1].Score != 0.6 {
+				t.Fatalf("expected enrichment of ranked scores, got %+v", scores)
+			}
+			return []recommendation.RecommendationReadModel{
+				{ID: scores[0].ID, Score: scores[0].Score, City: "São Paulo"},
+				{ID: scores[1].ID, Score: scores[1].Score},
+			}, nil
+		}),
 	}
-	profileID := int64(1)
-	recommendations, err := service.GetRecommendationByProfileId(context.Background(), profileID)
+	recommendations, err := service.GetRecommendationByProfileId(t.Context(), 1)
 	if err != nil {
-		t.Fatalf("Expected no error, got %v", err)
+		t.Fatal(err)
 	}
-	expectedCount := 2
-	if len(recommendations) != expectedCount {
-		t.Fatalf("Expected %d recommendations, got %d", expectedCount, len(recommendations))
+	if len(recommendations) != 2 || recommendations[0].ID != 2 || recommendations[0].City != "São Paulo" || recommendations[1].ID != 3 {
+		t.Fatalf("expected enriched recommendations in ranked order, got %+v", recommendations)
 	}
-	expectedFirstID := int64(2)
-	if recommendations[0].ID != expectedFirstID {
-		t.Errorf("Expected first recommendation ID to be %d, got %d", expectedFirstID, recommendations[0].ID)
+}
+
+func TestGetRecommendationByProfileId_EnrichmentError(t *testing.T) {
+	failure := errors.New("enrichment unavailable")
+	service := &recommendation.RecommendationService{
+		RecommendationAlgorithm: &MockRecommendationAlgorithm{},
+		Read: readModelFunc(func(context.Context, []recommendation.AggregatedScore) ([]recommendation.RecommendationReadModel, error) {
+			return nil, failure
+		}),
 	}
-	expectedSecondID := int64(3)
-	if recommendations[1].ID != expectedSecondID {
-		t.Errorf("Expected second recommendation ID to be %d, got %d", expectedSecondID, recommendations[1].ID)
+	if _, err := service.GetRecommendationByProfileId(t.Context(), 1); !errors.Is(err, failure) {
+		t.Fatalf("expected enrichment error, got %v", err)
 	}
 }
 
