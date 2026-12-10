@@ -39,10 +39,8 @@ import (
 
 func GetEnv(key, fallback string) string {
 	if value, exists := os.LookupEnv(key); exists {
-		fmt.Println(value)
 		return value
 	}
-	fmt.Println(fallback)
 	return fallback
 }
 
