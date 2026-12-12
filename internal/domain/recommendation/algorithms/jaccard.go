@@ -74,6 +74,9 @@ func combineScores(weights []float64, scoreSets ...[]recommendation.Recommendati
 	}
 
 	sort.Slice(result, func(i, j int) bool {
+		if result[i].Score == result[j].Score {
+			return result[i].ID < result[j].ID
+		}
 		return result[i].Score > result[j].Score
 	})
 
