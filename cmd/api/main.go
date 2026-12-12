@@ -181,6 +181,9 @@ func main() {
 		panic(err)
 	}
 	defer driver.Close(ctx)
+	if err := profileRepository.EnsureProfileIDConstraint(ctx, driver); err != nil {
+		panic(fmt.Errorf("ensure Neo4j Profile ID constraint: %w", err))
+	}
 	profile_service := setProfile(router, driver)
 	relationRepo := setRelation(router, driver)
 	stackService := setStack(router, driver)
