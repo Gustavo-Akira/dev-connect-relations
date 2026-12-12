@@ -44,14 +44,13 @@ func GetEnv(key, fallback string) string {
 	return fallback
 }
 
-func setProfile(router *gin.Engine, driver neo4j.DriverWithContext) *profile.ProfileService {
+func setProfile(router *gin.Engine, driver neo4j.DriverWithContext) {
 	repo := profileRepository.NewNeo4jProfileRepository(driver)
 	profile_service := profile.CreateNewProfileService(repo)
 	profile_controller := rest.CreateNewProfileController(*profile_service)
 	router.POST("/profile", profile_controller.CreateProfile)
 	router.DELETE("/profile/:id", profile_controller.DeleteProfile)
 	router.GET("/profile/:id", profile_controller.GetProfileByID)
-	return profile_service
 }
 
 func setRelation(router *gin.Engine, driver neo4j.DriverWithContext) relation.RelationsRepository {
@@ -67,23 +66,22 @@ func setRelation(router *gin.Engine, driver neo4j.DriverWithContext) relation.Re
 	return repo
 }
 
-func setStack(router *gin.Engine, driver neo4j.DriverWithContext) *stack.StackService {
+func setStack(router *gin.Engine, driver neo4j.DriverWithContext) {
 	repo := stackRepository.NewNeo4jStackRepository(driver)
 	stack_service := stack.CreateStackService(repo)
 	stack_controller := stack_rest.CreateNewStackController(*stack_service)
 	router.POST("/stack", stack_controller.CreateStack)
 	router.GET("/stack/:name", stack_controller.GetStackByName)
 	router.DELETE("/stack/:name", stack_controller.DeleteStack)
-	return stack_service
 }
 
-func setStackRelation(router *gin.Engine, driver neo4j.DriverWithContext) (*stackRelationDomain.StackRelationService, stackRelationDomain.StackRelationRepository) {
+func setStackRelation(router *gin.Engine, driver neo4j.DriverWithContext) stackRelationDomain.StackRelationRepository {
 	repo := relationRepository.NewNeo4jStackRelationRepository(driver)
 	stack_relation_service := stackRelationDomain.CreateStackRelationService(repo)
 	stack_relation_controller := stack_relation_rest.CreateNewStackRelationController(stack_relation_service)
 	router.POST("/stack-relation", stack_relation_controller.CreateStackRelation)
 	router.DELETE("/stack-relation", stack_relation_controller.DeleteStackRelation)
-	return stack_relation_service, repo
+	return repo
 }
 
 func setCity(router *gin.Engine, driver neo4j.DriverWithContext) *city.CityService {
@@ -95,12 +93,12 @@ func setCity(router *gin.Engine, driver neo4j.DriverWithContext) *city.CityServi
 	return city_service
 }
 
-func setCityRelation(router *gin.Engine, driver neo4j.DriverWithContext, cityService *city.CityService) (*cityRelationDomain.CityRelationService, cityRelationDomain.CityRelationRepository) {
+func setCityRelation(router *gin.Engine, driver neo4j.DriverWithContext, cityService *city.CityService) cityRelationDomain.CityRelationRepository {
 	repo := relationRepository.NewNeo4jRelationCityRepository(&driver)
 	city_relation_service := cityRelationDomain.CreateNewCityRelationService(repo, cityService)
 	city_relation_controller := cityrelation.CreateNewCityRelationController(*city_relation_service)
 	router.POST("/city-relation", city_relation_controller.CreateCityRelation)
-	return city_relation_service, repo
+	return repo
 }
 
 func setRecommendation(router *gin.Engine, cityRelationRepo cityRelationDomain.CityRelationRepository, stackRelationRepo stackRelationDomain.StackRelationRepository, profileRelationRepo relation.RelationsRepository) {
@@ -184,16 +182,17 @@ func main() {
 	if err := profileRepository.EnsureProfileIDConstraint(ctx, driver); err != nil {
 		panic(fmt.Errorf("ensure Neo4j Profile ID constraint: %w", err))
 	}
-	profile_service := setProfile(router, driver)
+	setProfile(router, driver)
 	relationRepo := setRelation(router, driver)
-	stackService := setStack(router, driver)
-	stackRelationService, stackRelationRepo := setStackRelation(router, driver)
+	setStack(router, driver)
+	stackRelationRepo := setStackRelation(router, driver)
 	cityService := setCity(router, driver)
-	cityRelationService, cityRelationRepo := setCityRelation(router, driver, cityService)
+	cityRelationRepo := setCityRelation(router, driver, cityService)
 	kafka_brokers := []string{GetEnv("KAFKA_SERVER", "localhost:9092")}
 	kafka_profile_create_topic := GetEnv("KAFKA_PROFILE_CREATED_TOPIC", "dev-profile.created.v1")
 	kafka_group_id := GetEnv("KAFKA_GROUP_ID", "dev-connect-relations-group")
-	consumer := profile_created.NewKafkaProfileCreatedConsumer(kafka_brokers, kafka_profile_create_topic, kafka_group_id, profile_service, stackService, stackRelationService, cityService, cityRelationService)
+	projector := profileRepository.NewNeo4jCreatedProfileProjector(driver)
+	consumer := profile_created.NewKafkaProfileCreatedConsumer(kafka_brokers, kafka_profile_create_topic, kafka_group_id, projector)
 	setRecommendation(router, cityRelationRepo, stackRelationRepo, relationRepo)
 	go func() {
 		if err := consumer.Consume(ctx); err != nil {
