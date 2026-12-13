@@ -27,16 +27,20 @@ Faz conexão com outros projetos do dev-connect como:
 - Reconexão ao Neo4j: adicionada lógica de retry na inicialização para suportar orquestração com Docker Compose (evita falha quando Neo4j ainda está iniciando).
 
 **Como rodar (local / Docker)**
-- Exemplo usando Docker Compose (assume arquivos `docker-compose.yml` / `docker-compose-infra.yml` já configurados):
+Para rodar a API no host, suba a infraestrutura compartilhada do Kafka
+(só se ela ainda não estiver rodando a partir de outro repositório do
+DevConnect) e o contêiner Neo4j do Relations:
 
 ```bash
-# Levanta infra (Neo4j, Kafka etc.)
 docker compose -f docker-compose-infra.yml up -d
-
-# Aguarde Neo4j e Kafka criarem seus containers; em seguida, rode a API (localmente):
-# (ou construa e rode via Dockerfile se preferir)
+docker compose up -d neo4j
 go run ./cmd/api
 ```
+
+No host, a API usa `localhost:29092` por padrão: é o endereço que o Kafka
+anuncia aos clientes do host. Quando a API roda no Docker Compose, usa
+`kafka:9092` na rede compartilhada `dev-connect`. Para outro broker, ajuste
+`KAFKA_SERVER`.
 
 - A aplicação agora espera pelo Neo4j até N tentativas antes de falhar. Controle via variáveis de ambiente (opcional):
   - `NEO4J_RETRY_COUNT` (padrão `10`)
@@ -46,7 +50,7 @@ go run ./cmd/api
 - `NEO4J_URI` (ex.: `neo4j://neo4j:7687`)
 - `NEO4J_USER` (ex.: `neo4j`)
 - `NEO4J_PASSWORD`
-- `KAFKA_SERVER` (ex.: `localhost:9092`)
+- `KAFKA_SERVER` (ex.: `localhost:29092` no host ou `kafka:9092` no Compose)
 - `KAFKA_PROFILE_CREATED_TOPIC` (ex.: `dev-profile.created.v1`)
 - `KAFKA_GROUP_ID` (ex.: grupo do consumidor)
 - `AUTH_URL` (endpoint do serviço de autenticação usado pelo middleware)
