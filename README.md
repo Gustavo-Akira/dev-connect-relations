@@ -43,15 +43,20 @@ Architecture: inbound/outbound adapters, domain, application (use cases) — cle
 
 **How to Run (Local / Docker)**
 
-- Example using Docker Compose (assumes docker-compose.yml / docker-compose-infra.yml are already configured):
+To run the API on the host, start the shared Kafka infrastructure (only if it
+isn't already running from another DevConnect repository) and the Relations
+Neo4j container:
 
-- Start infrastructure (Kafka, etc.)
+```bash
 docker compose -f docker-compose-infra.yml up -d
-
-- Start a Neo4j container and wait for Kafka, Zookeper and Neo4j containers to be ready, then run the API locally:
-(or build and run using the Dockerfile if preferred)
+docker compose up -d neo4j
 go run ./cmd/api
+```
 
+The host API defaults to `localhost:29092`: Kafka advertises this address to
+host clients. When the API runs in Docker Compose, it uses `kafka:9092` on
+the shared `dev-connect` network instead. Set `KAFKA_SERVER` to override
+the default for a different broker.
 
 - The application waits for Neo4j for N attempts before failing. This can be controlled via environment variables (optional):
 
@@ -67,7 +72,7 @@ go run ./cmd/api
 
 - NEO4J_PASSWORD
 
-- KAFKA_SERVER (e.g., localhost:9092)
+- `KAFKA_SERVER` (e.g., `localhost:29092` on the host or `kafka:9092` in Compose)
 
 - KAFKA_PROFILE_CREATED_TOPIC (e.g., dev-profile.created.v1)
 

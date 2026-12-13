@@ -188,7 +188,7 @@ func main() {
 	stackRelationRepo := setStackRelation(router, driver)
 	cityService := setCity(router, driver)
 	cityRelationRepo := setCityRelation(router, driver, cityService)
-	kafka_brokers := []string{GetEnv("KAFKA_SERVER", "localhost:9092")}
+	kafka_brokers := []string{GetEnv("KAFKA_SERVER", "localhost:29092")}
 	kafka_profile_create_topic := GetEnv("KAFKA_PROFILE_CREATED_TOPIC", "dev-profile.created.v1")
 	kafka_group_id := GetEnv("KAFKA_GROUP_ID", "dev-connect-relations-group")
 	projector := profileRepository.NewNeo4jCreatedProfileProjector(driver)
