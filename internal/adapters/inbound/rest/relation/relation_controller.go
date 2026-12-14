@@ -76,6 +76,10 @@ func (c *RelationController) GetAllRelationsByFromId(ctx *gin.Context) {
 		return
 	}
 	relations, err := c.getRelationsUseCase.Execute(ctx, usecases.GetRelationsPagedInput{FromID: int64(parsedInt), Page: parsedPage})
+	if errors.Is(err, usecases.ErrInvalidPage) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

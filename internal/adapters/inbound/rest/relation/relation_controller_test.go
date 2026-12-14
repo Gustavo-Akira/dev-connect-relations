@@ -333,3 +333,19 @@ func TestGetAllRelationPendingByFromId_Success(t *testing.T) {
 		t.Fatalf("expected 1 pending relation, got %d", len(resp["relations"]))
 	}
 }
+
+func TestGetAllRelationsByFromId_InvalidPageReturnsBadRequest(t *testing.T) {
+	userID := int64(1)
+	// Invalid input must be rejected before the use case touches its repository.
+	router := setupRouterWithService(&mockRelationService{}, &usecases.GetRelationsPaged{}, true, &userID)
+	for _, page := range []string{"-1", "461168601842738791", "invalid"} {
+		t.Run(page, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/relations/1?page="+page, nil)
+			router.ServeHTTP(w, req)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400 for invalid page, got %d: %s", w.Code, w.Body.String())
+			}
+		})
+	}
+}

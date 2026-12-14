@@ -3,7 +3,11 @@ package relations
 import (
 	"context"
 	"devconnectrelations/internal/domain/profile_relation/relation"
+	"errors"
+	"math"
 )
+
+var ErrInvalidPage = errors.New("page is outside the valid range")
 
 type IGetRelationsPaged interface {
 	Execute(
@@ -36,6 +40,9 @@ func (uc *GetRelationsPaged) Execute(
 ) (*GetRelationsPagedOutput, error) {
 
 	const limit int64 = 20
+	if in.Page < 0 || in.Page > math.MaxInt64/limit {
+		return nil, ErrInvalidPage
+	}
 	offset := in.Page * limit
 
 	items, err := uc.Repo.GetAllRelationsByFromId(ctx, in.FromID, offset, limit)
