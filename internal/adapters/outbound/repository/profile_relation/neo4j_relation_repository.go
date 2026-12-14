@@ -82,13 +82,19 @@ func (r *Neo4jRelationRepository) GetRelationByFromIdAndToId(ctx context.Context
 func (r *Neo4jRelationRepository) GetAllRelationsByFromId(ctx context.Context, fromId int64, offset int64, limit int64) ([]domain.Relation, error) {
 	params := map[string]any{
 		"fromId": fromId,
+		"offset": offset,
+		"limit":  limit,
 	}
-	result, err := neo4j.ExecuteQuery(ctx, r.driver, "MATCH (fromPerson:Profile {id: $fromId})-[r:Relation]-(toPerson:Profile) RETURN r, toPerson, fromPerson", params, neo4j.EagerResultTransformer)
+	query := `
+		MATCH (fromPerson:Profile {id: $fromId})-[r:Relation]-(toPerson:Profile)
+		RETURN r, toPerson, fromPerson
+		ORDER BY toPerson.id, elementId(r)
+		SKIP $offset LIMIT $limit`
+	result, err := neo4j.ExecuteQuery(ctx, r.driver, query, params, neo4j.EagerResultTransformer)
 	if err != nil {
 		return nil, err
 	}
 	relations := make([]domain.Relation, 0)
-	print(result.Records)
 	for _, record := range result.Records {
 		relationNode, _ := record.Get("r")
 		toPersonNode, _ := record.Get("toPerson")
@@ -217,12 +223,15 @@ func (r *Neo4jRelationRepository) CountRelationsByFromId(ctx context.Context, fr
 	params := map[string]any{
 		"fromId": fromId,
 	}
-	query := "MATCH (n:Profile {id:$fromId}) RETURN COUNT { (n)-[:Relation]-() } AS total"
+	query := "MATCH (:Profile {id: $fromId})-[r:Relation]-(:Profile) RETURN count(r) AS total"
 	result, err := neo4j.ExecuteQuery(ctx, r.driver, query, params, neo4j.EagerResultTransformer)
 	if err != nil {
 		return 0, err
 	}
 
+	if len(result.Records) == 0 {
+		return 0, nil
+	}
 	v, ok := result.Records[0].Get("total")
 	if !ok || v == nil {
 		return 0, nil
