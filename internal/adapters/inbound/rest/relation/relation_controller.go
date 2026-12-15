@@ -90,8 +90,8 @@ func (c *RelationController) GetAllRelationsByFromId(ctx *gin.Context) {
 func (c *RelationController) AcceptRelation(ctx *gin.Context) {
 	fromId := ctx.Param("fromId")
 	toId := ctx.Param("toId")
-	parsedFromId, parsedFromError := strconv.ParseInt(fromId, 10, 32)
-	parsedToId, parsedToError := strconv.ParseInt(toId, 10, 32)
+	parsedFromId, parsedFromError := strconv.ParseInt(fromId, 10, 64)
+	parsedToId, parsedToError := strconv.ParseInt(toId, 10, 64)
 	if parsedFromError != nil || parsedToError != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid fromId or toId"})
 		return
@@ -106,7 +106,7 @@ func (c *RelationController) AcceptRelation(ctx *gin.Context) {
 		return
 	}
 
-	err := c.service.AcceptRelation(ctx, int64(parsedFromId), int64(parsedToId))
+	err := c.service.AcceptRelation(ctx, parsedFromId, parsedToId)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
