@@ -22,6 +22,8 @@ type mockRelationService struct {
 	AllRelations     []domainrelation.Relation
 	AllErr           error
 	AcceptErr        error
+	AcceptedFromID   int64
+	AcceptedToID     int64
 	PendingRelations []domainrelation.Relation
 	PendingErr       error
 }
@@ -35,6 +37,7 @@ func (m *mockRelationService) GetAllRelationsByFromId(ctx context.Context, fromI
 }
 
 func (m *mockRelationService) AcceptRelation(ctx context.Context, fromId int64, toId int64) error {
+	m.AcceptedFromID, m.AcceptedToID = fromId, toId
 	return m.AcceptErr
 }
 
@@ -68,7 +71,7 @@ func setupRouterWithService(svc domainrelation.IRelationService, useCase usecase
 
 	r.POST("/relation", ctrl.CreateRelation)
 	r.GET("/relations/:fromId", ctrl.GetAllRelationsByFromId)
-	r.PUT("/relations/:fromId/:toId/accept", ctrl.AcceptRelation)
+	r.PATCH("/relation/accept/:fromId/:toId", ctrl.AcceptRelation)
 	r.GET("/relations/:fromId/pending", ctrl.GetAllRelationPendingByFromId)
 	return r
 }
@@ -270,7 +273,7 @@ func TestAcceptRelation_InvalidIds(t *testing.T) {
 	userId := int64(1)
 	router := setupRouterWithService(svc, &mockGetRelationsUseCase{}, true, &userId)
 
-	req := httptest.NewRequest(http.MethodPut, "/relations/notint/5/accept", nil)
+	req := httptest.NewRequest(http.MethodPatch, "/relation/accept/notint/5", nil)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -284,7 +287,7 @@ func TestAcceptRelation_Unauthorized(t *testing.T) {
 	var svc domainrelation.IRelationService = mock
 	router := setupRouterWithService(svc, &mockGetRelationsUseCase{}, false, nil)
 
-	req := httptest.NewRequest(http.MethodPut, "/relations/1/2/accept", nil)
+	req := httptest.NewRequest(http.MethodPatch, "/relation/accept/1/2", nil)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -299,12 +302,30 @@ func TestAcceptRelation_Success(t *testing.T) {
 	userId := int64(2)
 	router := setupRouterWithService(svc, &mockGetRelationsUseCase{}, true, &userId)
 
-	req := httptest.NewRequest(http.MethodPut, "/relations/1/2/accept", nil)
+	req := httptest.NewRequest(http.MethodPatch, "/relation/accept/1/2", nil)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200 on accept success, got %d, body: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestAcceptRelation_PreservesInt64ProfileIDs(t *testing.T) {
+	mock := &mockRelationService{}
+	const fromID int64 = 2147483648
+	userID := int64(2147483649)
+	router := setupRouterWithService(mock, &mockGetRelationsUseCase{}, true, &userID)
+
+	req := httptest.NewRequest(http.MethodPatch, "/relation/accept/2147483648/2147483649", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid int64 IDs, got %d: %s", w.Code, w.Body.String())
+	}
+	if mock.AcceptedFromID != fromID || mock.AcceptedToID != userID {
+		t.Fatalf("wrong IDs passed to service: %d, %d", mock.AcceptedFromID, mock.AcceptedToID)
 	}
 }
 
