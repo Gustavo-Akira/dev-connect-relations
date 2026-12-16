@@ -14,10 +14,12 @@ import (
 	domainrelation "devconnectrelations/internal/domain/profile_relation/relation"
 
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 type mockRelationService struct {
 	Created          domainrelation.Relation
+	CreateInput      domainrelation.Relation
 	CreateErr        error
 	AllRelations     []domainrelation.Relation
 	AllErr           error
@@ -29,6 +31,7 @@ type mockRelationService struct {
 }
 
 func (m *mockRelationService) CreateRelation(ctx context.Context, r domainrelation.Relation) (domainrelation.Relation, error) {
+	m.CreateInput = r
 	return m.Created, m.CreateErr
 }
 
@@ -127,7 +130,8 @@ func TestCreateRelation_ForbiddenWhenUserPresentButMismatch(t *testing.T) {
 func TestCreateRelation_Success(t *testing.T) {
 	mock := &mockRelationService{
 		Created: domainrelation.Relation{
-			FromID: 1, ToID: 2, Type: domainrelation.RelationType("BLOCK"),
+			FromID: 1, ToID: 2, Type: domainrelation.RelationBlock,
+			FromProfileName: "Alice", ToProfileName: "Bob", Status: domainrelation.RelationStatusAccepted,
 		},
 	}
 	var svc domainrelation.IRelationService = mock
@@ -144,13 +148,18 @@ func TestCreateRelation_Success(t *testing.T) {
 		t.Fatalf("expected 201 on successful create, got %d, body: %s", w.Code, w.Body.String())
 	}
 
-	var resp map[string]map[string]interface{}
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("failed to unmarshal response: %v, body: %s", err, w.Body.String())
-	}
-	if _, ok := resp["relation"]; !ok {
-		t.Fatalf("expected response to contain relation field, got: %s", w.Body.String())
-	}
+	require.Equal(t, domainrelation.Relation{
+		FromID: 1, ToID: 2, Type: domainrelation.RelationBlock,
+		Status: domainrelation.RelationStatusAccepted,
+	}, mock.CreateInput)
+	require.JSONEq(t, `{
+		"FromID": 1,
+		"FromProfileName": "Alice",
+		"ToID": 2,
+		"ToProfileName": "Bob",
+		"Type": "BLOCK",
+		"Status": "ACCEPTED"
+	}`, w.Body.String())
 }
 
 func TestGetAllRelationsByFromId_InvalidParam(t *testing.T) {
