@@ -20,6 +20,10 @@ func CreateNeo4jRecommendationRepository(cityRepo city.CityRelationRepository, s
 }
 
 func (r *Neo4jRecommendationReadRepository) EnrichRecommendations(ctx context.Context, agg []recommendation.AggregatedScore) ([]recommendation.RecommendationReadModel, error) {
+	if len(agg) == 0 {
+		return []recommendation.RecommendationReadModel{}, nil
+	}
+
 	ids := make([]int64, 0, len(agg))
 
 	for _, a := range agg {

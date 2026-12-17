@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"devconnectrelations/internal/adapters/inbound/rest/recommendation"
+	relationread "devconnectrelations/internal/adapters/outbound/repository/profile_relation"
+	"devconnectrelations/internal/domain/profile_relation/city"
+	"devconnectrelations/internal/domain/profile_relation/stack"
 	domainrec "devconnectrelations/internal/domain/recommendation"
 
 	"github.com/gin-gonic/gin"
@@ -171,5 +174,54 @@ func TestShouldReturnUnauthorizedWhenUserIdIsNotPresent(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected status 401, got %d, body: %s", rec.Code, rec.Body.String())
+	}
+}
+
+type emptyRecommendationAlgorithm struct{}
+
+func (emptyRecommendationAlgorithm) Run(context.Context, []float64, int64) ([]domainrec.AggregatedScore, error) {
+	return []domainrec.AggregatedScore{}, nil
+}
+
+type unexpectedCityLookup struct {
+	city.CityRelationRepository
+	t *testing.T
+}
+
+func (m unexpectedCityLookup) GetCityRelatedToProfileIds(context.Context, []int64) ([]city.CityRelation, error) {
+	m.t.Error("city lookup must not run for an empty ranking")
+	return nil, errors.New("unexpected city lookup")
+}
+
+type unexpectedStackLookup struct {
+	stack.StackRelationRepository
+	t *testing.T
+}
+
+func (m unexpectedStackLookup) GetStackRelationByProfileIds(context.Context, []int64) ([]stack.StackRelation, error) {
+	m.t.Error("stack lookup must not run for an empty ranking")
+	return nil, errors.New("unexpected stack lookup")
+}
+
+func TestGetRecommendations_EmptyRankingReturnsArrayWithoutLookups(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := &domainrec.RecommendationService{
+		RecommendationAlgorithm: emptyRecommendationAlgorithm{},
+		Read: relationread.CreateNeo4jRecommendationRepository(
+			unexpectedCityLookup{t: t}, unexpectedStackLookup{t: t},
+		),
+	}
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		userID := int64(123)
+		c.Set("userId", &userID)
+		c.Next()
+	})
+	router.GET("/recommendations/:userId", recommendation.NewRecommendationController(service).GetRecommendations)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/recommendations/123", nil))
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("expected 200 and [], got %d: %s", rec.Code, rec.Body.String())
 	}
 }
