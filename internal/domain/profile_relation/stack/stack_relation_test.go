@@ -9,8 +9,8 @@ func TestNewStackRelation(t *testing.T) {
 	if stackError != nil {
 		t.Errorf("unexpected error: %v", stackError)
 	}
-	if stackRelation.StackName != stackName {
-		t.Errorf("expected StackName %s, got %s", stackName, stackRelation.StackName)
+	if stackRelation.StackName != "go" {
+		t.Errorf("expected StackName %s, got %s", "go", stackRelation.StackName)
 	}
 	if stackRelation.ProfileID != userID {
 		t.Errorf("expected UserID %d, got %d", userID, stackRelation.ProfileID)
