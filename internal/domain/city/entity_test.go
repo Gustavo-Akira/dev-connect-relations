@@ -15,7 +15,8 @@ func TestNewCity(t *testing.T) {
 	}
 
 	fullName := city.GetFullName()
-	expectedFullName := "new york, ny, usa"
+	// Full names are persisted as exact Neo4j lookup keys.
+	expectedFullName := "new york,ny,usa"
 	if fullName != expectedFullName {
 		t.Errorf("expected '%s', got '%s'", expectedFullName, fullName)
 	}
