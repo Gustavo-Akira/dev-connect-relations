@@ -46,18 +46,14 @@ func TestGetCityByFullNameWithExistingCity(t *testing.T) {
 	t.Parallel()
 	repo := repository.NewNeo4jCityRepository(driver)
 
-	city := domain.City{
-		Name:    "Los Angeles",
-		State:   "CA",
-		Country: "USA",
-	}
+	city := domain.NewCity(" Los Angeles ", " USA ", " CA ")
 
-	_, err := repo.CreateCity(context.Background(), city)
+	_, err := repo.CreateCity(context.Background(), *city)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
 
-	retrievedCity, err := repo.GetCityByFullName(context.Background(), city.GetFullName())
+	retrievedCity, err := repo.GetCityByFullName(context.Background(), "los angeles,ca,usa")
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
