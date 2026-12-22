@@ -19,6 +19,15 @@ Faz conexão com outros projetos do dev-connect como:
 - `internal/domain`: entidades e serviços do domínio (profile, city, stack, relation, recommendation).
 - `internal/application`: casos de uso compostos (ex.: paginação de relações).
 
+**Recusar uma solicitação de amizade recebida**
+
+`PATCH /relation/reject/:fromId/:toId`, em que `fromId` é o remetente e
+`toId` é o destinatário autenticado. Altera apenas uma relação `FRIEND`
+pendente na direção informada para `REJECTED` (HTTP 204). Uma solicitação
+inexistente ou inelegível, inclusive uma recusa repetida, retorna 409 sem
+alterar o estado. Outro usuário autenticado recebe 403; a ausência do cookie
+JWT retorna 401. Amizades aceitas e bloqueios não são removidos pela recusa.
+
 **Decisões Técnicas**
 - Go + Gin: performance, simplicidade e tipagem estática.
 - Neo4j: modelo natural para relações entre perfis, cidades e stacks; consultas de recomendação baseadas em grafos.

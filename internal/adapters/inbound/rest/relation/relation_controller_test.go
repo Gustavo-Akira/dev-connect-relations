@@ -24,6 +24,7 @@ type mockRelationService struct {
 	AllRelations     []domainrelation.Relation
 	AllErr           error
 	AcceptErr        error
+	RejectErr        error
 	AcceptedFromID   int64
 	AcceptedToID     int64
 	PendingRelations []domainrelation.Relation
@@ -42,6 +43,10 @@ func (m *mockRelationService) GetAllRelationsByFromId(ctx context.Context, fromI
 func (m *mockRelationService) AcceptRelation(ctx context.Context, fromId int64, toId int64) error {
 	m.AcceptedFromID, m.AcceptedToID = fromId, toId
 	return m.AcceptErr
+}
+
+func (m *mockRelationService) RejectRelation(ctx context.Context, fromId int64, toId int64) error {
+	return m.RejectErr
 }
 
 func (m *mockRelationService) GetAllRelationPendingByFromId(ctx context.Context, fromId int64) ([]domainrelation.Relation, error) {
@@ -75,6 +80,7 @@ func setupRouterWithService(svc domainrelation.IRelationService, useCase usecase
 	r.POST("/relation", ctrl.CreateRelation)
 	r.GET("/relations/:fromId", ctrl.GetAllRelationsByFromId)
 	r.PATCH("/relation/accept/:fromId/:toId", ctrl.AcceptRelation)
+	r.PATCH("/relation/reject/:fromId/:toId", ctrl.RejectRelation)
 	r.GET("/relations/:fromId/pending", ctrl.GetAllRelationPendingByFromId)
 	return r
 }
@@ -378,4 +384,15 @@ func TestGetAllRelationsByFromId_InvalidPageReturnsBadRequest(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRejectRelationRepositoryError(t *testing.T) {
+	mock := &mockRelationService{RejectErr: errors.New("internal database detail")}
+	userID := int64(2)
+	router := setupRouterWithService(mock, &mockGetRelationsUseCase{}, true, &userID)
+	req := httptest.NewRequest(http.MethodPatch, "/relation/reject/1/2", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.NotContains(t, w.Body.String(), "internal database detail")
 }

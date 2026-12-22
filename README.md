@@ -29,6 +29,15 @@ Architecture: inbound/outbound adapters, domain, application (use cases) — cle
 
 - internal/application: composed use cases (e.g., relation pagination).
 
+**Reject an incoming friendship request**
+
+`PATCH /relation/reject/:fromId/:toId`, where `fromId` is the sender and
+`toId` is the authenticated recipient. Changes only a directed, pending
+`FRIEND` relationship to `REJECTED` (HTTP 204). A missing or ineligible
+request, including a repeated rejection, returns 409 without changing its
+state. Requests from other authenticated users return 403; requests
+without a JWT cookie return 401. Accepted friendships and blocks are not removed by rejection.
+
 **Technical Decisions**
 
 - Go + Gin: performance, simplicity, and static typing.

@@ -4,7 +4,6 @@ import (
 	"context"
 	domain "devconnectrelations/internal/domain/profile_relation/relation"
 	"devconnectrelations/internal/domain/recommendation"
-	"errors"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -116,19 +115,36 @@ func (r *Neo4jRelationRepository) GetAllRelationsByFromId(ctx context.Context, f
 }
 
 func (r Neo4jRelationRepository) AcceptRelation(ctx context.Context, fromId int64, toId int64) error {
-	params := map[string]any{
-		"fromId": fromId,
-		"toId":   toId,
-	}
+	return r.decidePendingRelation(ctx, fromId, toId, domain.RelationStatusAccepted, false)
+}
 
-	result, err := neo4j.ExecuteQuery(ctx, r.driver,
-		"MATCH (fromPerson:Profile {id: $fromId})-[r:Relation {status: 'PENDING'}]->(toPerson:Profile {id: $toId}) SET r.status = 'ACCEPTED' RETURN r",
-		params, neo4j.EagerResultTransformer)
+func (r *Neo4jRelationRepository) RejectRelation(ctx context.Context, fromId int64, toId int64) error {
+	return r.decidePendingRelation(ctx, fromId, toId, domain.RelationStatusRejected, true)
+}
+
+// Both decisions lock the directed relationship before checking its current
+// state. The temporary property obtains a write lock until commit, so a
+// concurrent accept cannot overwrite a rejection (or vice versa).
+func (r Neo4jRelationRepository) decidePendingRelation(ctx context.Context, fromId, toId int64, status domain.RelationStatus, friendOnly bool) error {
+	params := map[string]any{
+		"fromId":     fromId,
+		"toId":       toId,
+		"status":     string(status),
+		"friendOnly": friendOnly,
+	}
+	result, err := neo4j.ExecuteQuery(ctx, r.driver, `
+		MATCH (fromPerson:Profile {id: $fromId})-[r:Relation]->(toPerson:Profile {id: $toId})
+		SET r._decision_lock = true
+		REMOVE r._decision_lock
+		WITH r
+		WHERE r.status = 'PENDING' AND (NOT $friendOnly OR r.type = 'FRIEND')
+		SET r.status = $status
+		RETURN r`, params, neo4j.EagerResultTransformer)
 	if err != nil {
 		return err
 	}
 	if len(result.Records) == 0 {
-		return errors.New("no pending relation found in the correct direction")
+		return domain.ErrNoPendingRelation
 	}
 	return nil
 }
