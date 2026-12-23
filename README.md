@@ -38,6 +38,15 @@ request, including a repeated rejection, returns 409 without changing its
 state. Requests from other authenticated users return 403; requests
 without a JWT cookie return 401. Accepted friendships and blocks are not removed by rejection.
 
+**Cancel an outgoing friendship request**
+
+`PATCH /relation/cancel/:fromId/:toId`, where `fromId` is the authenticated
+sender. Removes only a directed `FRIEND/PENDING` edge (HTTP 204), so neither
+profile has a pending request. There is no separate cancellation history.
+Missing, reversed, already decided or non-friend requests return 409 without
+changing the relationship; other authenticated users receive 403 and a missing
+JWT cookie returns 401. A competing accept and cancel cannot both succeed.
+
 **Technical Decisions**
 
 - Go + Gin: performance, simplicity, and static typing.

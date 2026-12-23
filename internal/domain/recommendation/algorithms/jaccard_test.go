@@ -59,6 +59,9 @@ func (m *MockRelationsRepository) AcceptRelation(ctx context.Context, fromId int
 func (m *MockRelationsRepository) RejectRelation(ctx context.Context, fromId int64, toId int64) error {
 	return nil
 }
+func (m *MockRelationsRepository) CancelRelation(ctx context.Context, fromId int64, toId int64) error {
+	return nil
+}
 func (m *MockRelationsRepository) GetAllRelationPendingByFromId(ctx context.Context, fromId int64) ([]relation.Relation, error) {
 	return nil, nil
 }

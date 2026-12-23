@@ -25,6 +25,7 @@ type mockRelationService struct {
 	AllErr           error
 	AcceptErr        error
 	RejectErr        error
+	CancelErr        error
 	AcceptedFromID   int64
 	AcceptedToID     int64
 	PendingRelations []domainrelation.Relation
@@ -47,6 +48,10 @@ func (m *mockRelationService) AcceptRelation(ctx context.Context, fromId int64, 
 
 func (m *mockRelationService) RejectRelation(ctx context.Context, fromId int64, toId int64) error {
 	return m.RejectErr
+}
+
+func (m *mockRelationService) CancelRelation(ctx context.Context, fromId int64, toId int64) error {
+	return m.CancelErr
 }
 
 func (m *mockRelationService) GetAllRelationPendingByFromId(ctx context.Context, fromId int64) ([]domainrelation.Relation, error) {
@@ -81,6 +86,7 @@ func setupRouterWithService(svc domainrelation.IRelationService, useCase usecase
 	r.GET("/relations/:fromId", ctrl.GetAllRelationsByFromId)
 	r.PATCH("/relation/accept/:fromId/:toId", ctrl.AcceptRelation)
 	r.PATCH("/relation/reject/:fromId/:toId", ctrl.RejectRelation)
+	r.PATCH("/relation/cancel/:fromId/:toId", ctrl.CancelRelation)
 	r.GET("/relations/:fromId/pending", ctrl.GetAllRelationPendingByFromId)
 	return r
 }
@@ -391,6 +397,17 @@ func TestRejectRelationRepositoryError(t *testing.T) {
 	userID := int64(2)
 	router := setupRouterWithService(mock, &mockGetRelationsUseCase{}, true, &userID)
 	req := httptest.NewRequest(http.MethodPatch, "/relation/reject/1/2", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.NotContains(t, w.Body.String(), "internal database detail")
+}
+
+func TestCancelRelationRepositoryError(t *testing.T) {
+	mock := &mockRelationService{CancelErr: errors.New("internal database detail")}
+	userID := int64(1)
+	router := setupRouterWithService(mock, &mockGetRelationsUseCase{}, true, &userID)
+	req := httptest.NewRequest(http.MethodPatch, "/relation/cancel/1/2", nil)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusInternalServerError, w.Code)
