@@ -115,31 +115,46 @@ func (r *Neo4jRelationRepository) GetAllRelationsByFromId(ctx context.Context, f
 }
 
 func (r Neo4jRelationRepository) AcceptRelation(ctx context.Context, fromId int64, toId int64) error {
-	return r.decidePendingRelation(ctx, fromId, toId, domain.RelationStatusAccepted, false)
+	return r.decidePendingRelation(ctx, fromId, toId, domain.RelationStatusAccepted, false, false)
 }
 
 func (r *Neo4jRelationRepository) RejectRelation(ctx context.Context, fromId int64, toId int64) error {
-	return r.decidePendingRelation(ctx, fromId, toId, domain.RelationStatusRejected, true)
+	return r.decidePendingRelation(ctx, fromId, toId, domain.RelationStatusRejected, true, false)
 }
 
-// Both decisions lock the directed relationship before checking its current
-// state. The temporary property obtains a write lock until commit, so a
-// concurrent accept cannot overwrite a rejection (or vice versa).
-func (r Neo4jRelationRepository) decidePendingRelation(ctx context.Context, fromId, toId int64, status domain.RelationStatus, friendOnly bool) error {
+func (r *Neo4jRelationRepository) CancelRelation(ctx context.Context, fromId int64, toId int64) error {
+	return r.decidePendingRelation(ctx, fromId, toId, "", true, true)
+}
+
+// Serialize decisions on the sender before matching the directed edge. The
+// sender survives a cancellation, so a waiting accept/reject can observe that
+// the edge disappeared instead of trying to acquire a lock on a deleted edge.
+// The relationship lock still protects its state check. These temporary writes
+// hold locks until commit, and do not persist any new properties.
+func (r Neo4jRelationRepository) decidePendingRelation(ctx context.Context, fromId, toId int64, status domain.RelationStatus, friendOnly, remove bool) error {
 	params := map[string]any{
 		"fromId":     fromId,
 		"toId":       toId,
 		"status":     string(status),
 		"friendOnly": friendOnly,
 	}
-	result, err := neo4j.ExecuteQuery(ctx, r.driver, `
-		MATCH (fromPerson:Profile {id: $fromId})-[r:Relation]->(toPerson:Profile {id: $toId})
+	query := `
+		MATCH (fromPerson:Profile {id: $fromId})
+		SET fromPerson._relation_decision_lock = true
+		REMOVE fromPerson._relation_decision_lock
+		WITH fromPerson
+		MATCH (fromPerson)-[r:Relation]->(toPerson:Profile {id: $toId})
 		SET r._decision_lock = true
 		REMOVE r._decision_lock
 		WITH r
 		WHERE r.status = 'PENDING' AND (NOT $friendOnly OR r.type = 'FRIEND')
-		SET r.status = $status
-		RETURN r`, params, neo4j.EagerResultTransformer)
+	`
+	if remove {
+		query += "DELETE r RETURN 1"
+	} else {
+		query += "SET r.status = $status RETURN 1"
+	}
+	result, err := neo4j.ExecuteQuery(ctx, r.driver, query, params, neo4j.EagerResultTransformer)
 	if err != nil {
 		return err
 	}

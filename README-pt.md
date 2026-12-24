@@ -28,6 +28,15 @@ inexistente ou inelegível, inclusive uma recusa repetida, retorna 409 sem
 alterar o estado. Outro usuário autenticado recebe 403; a ausência do cookie
 JWT retorna 401. Amizades aceitas e bloqueios não são removidos pela recusa.
 
+**Cancelar uma solicitação de amizade enviada**
+
+`PATCH /relation/cancel/:fromId/:toId`, em que `fromId` é o remetente
+autenticado. Remove apenas a aresta direcionada `FRIEND/PENDING` (HTTP 204),
+sem manter histórico separado de cancelamento. Solicitações inexistentes,
+invertidas, já decididas ou de outro tipo retornam 409 sem alterar a relação.
+Outro usuário autenticado recebe 403 e a ausência do JWT retorna 401.
+Aceite e cancelamento concorrentes não podem ambos ter sucesso.
+
 **Decisões Técnicas**
 - Go + Gin: performance, simplicidade e tipagem estática.
 - Neo4j: modelo natural para relações entre perfis, cidades e stacks; consultas de recomendação baseadas em grafos.
