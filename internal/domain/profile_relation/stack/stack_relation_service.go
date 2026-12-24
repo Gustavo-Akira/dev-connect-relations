@@ -3,6 +3,7 @@ package stack
 import (
 	"context"
 	"fmt"
+	"strings"
 )
 
 type StackRelationService struct {
@@ -24,5 +25,5 @@ func (s *StackRelationService) CreateStackRelation(ctx context.Context, stackNam
 }
 
 func (s *StackRelationService) DeleteStackRelation(ctx context.Context, stackName string, profileID int64) error {
-	return s.repository.DeleteStackRelation(ctx, stackName, profileID)
+	return s.repository.DeleteStackRelation(ctx, strings.ToLower(stackName), profileID)
 }
