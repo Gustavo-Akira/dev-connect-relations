@@ -47,6 +47,15 @@ Missing, reversed, already decided or non-friend requests return 409 without
 changing the relationship; other authenticated users receive 403 and a missing
 JWT cookie returns 401. A competing accept and cancel cannot both succeed.
 
+**End an accepted friendship**
+
+`PATCH /relation/unfriend/:fromId/:toId`. Either authenticated participant
+can remove an existing `FRIEND/ACCEPTED` edge, regardless of its stored
+direction (HTTP 204). Missing or ineligible friendships, including a repeated
+removal, return 409. Pending invitations, blocks and other relationships are
+preserved; non-participants receive 403 and requests without JWT receive 401.
+Concurrent removals of the same friendship result in one successful removal.
+
 **Technical Decisions**
 
 - Go + Gin: performance, simplicity, and static typing.
