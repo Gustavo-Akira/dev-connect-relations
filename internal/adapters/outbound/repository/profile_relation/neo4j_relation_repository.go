@@ -16,18 +16,54 @@ func NewNeo4jRelationRepository(driver neo4j.DriverWithContext) *Neo4jRelationRe
 	return &Neo4jRelationRepository{driver: driver}
 }
 
-func (r *Neo4jRelationRepository) CreateRelation(ctx context.Context, relation domain.Relation) (domain.Relation, error) {
-	params := map[string]any{
-		"fromId":   relation.FromID,
-		"targetId": relation.ToID,
-		"type":     relation.Type,
-		"status":   relation.Status,
+// Each relation mutation acquires the same profile locks before reading the
+// pair. The temporary properties are removed before commit.
+const lockRelationPair = `
+    MATCH (first:Profile {id: $firstId})
+    SET first._relation_decision_lock = true
+    REMOVE first._relation_decision_lock
+    WITH first
+    MATCH (second:Profile {id: $secondId})
+    SET second._relation_decision_lock = true
+    REMOVE second._relation_decision_lock
+    WITH first, second
+`
+
+const directedRelationPair = lockRelationPair + `
+    WITH CASE WHEN first.id = $fromId THEN first ELSE second END AS fromPerson,
+         CASE WHEN first.id = $fromId THEN second ELSE first END AS toPerson
+`
+
+func pairParams(fromId, toId int64) map[string]any {
+	first, second := fromId, toId
+	if first > second {
+		first, second = second, first
 	}
-	result, err := neo4j.ExecuteQuery(ctx, r.driver, "MATCH (fromPerson:Profile {id: $fromId}), (toPerson:Profile {id:$targetId}) OPTIONAL MATCH (fromPerson)-[r:Relation]-(toPerson) DELETE r MERGE (fromPerson)-[newR:Relation{type:$type, status:$status}]->(toPerson) RETURN fromPerson", params, neo4j.EagerResultTransformer)
+	return map[string]any{"firstId": first, "secondId": second, "fromId": fromId}
+}
+
+func (r *Neo4jRelationRepository) CreateRelation(ctx context.Context, relation domain.Relation) (domain.Relation, error) {
+	params := pairParams(relation.FromID, relation.ToID)
+	params["type"] = string(relation.Type)
+	params["status"] = string(relation.Status)
+	// A block can only be replaced by a retry of the same owner's block.
+	// In the existing single-edge model, a reverse block must not steal ownership.
+	result, err := neo4j.ExecuteQuery(ctx, r.driver, directedRelationPair+`
+        OPTIONAL MATCH (fromPerson)-[r:Relation]-(toPerson)
+        WITH fromPerson, toPerson, collect(r) AS edges
+        WITH fromPerson, toPerson, edges,
+             any(e IN edges WHERE e.type = 'BLOCK' AND
+                 ($type <> 'BLOCK' OR startNode(e) <> fromPerson)) AS blocked
+        FOREACH (e IN CASE WHEN blocked THEN [] ELSE edges END | DELETE e)
+        FOREACH (_ IN CASE WHEN blocked THEN [] ELSE [1] END |
+            CREATE (fromPerson)-[:Relation {type:$type, status:$status}]->(toPerson))
+        RETURN blocked`, params, neo4j.EagerResultTransformer)
 	if err != nil {
 		return domain.Relation{}, err
 	}
-	println(result.Records)
+	if len(result.Records) > 0 && result.Records[0].Values[0] == true {
+		return domain.Relation{}, domain.ErrActiveBlock
+	}
 	return relation, nil
 }
 
@@ -126,29 +162,20 @@ func (r *Neo4jRelationRepository) CancelRelation(ctx context.Context, fromId int
 	return r.decidePendingRelation(ctx, fromId, toId, "", true, true)
 }
 
-// Serialize decisions on the sender before matching the directed edge. The
-// sender survives a cancellation, so a waiting accept/reject can observe that
-// the edge disappeared instead of trying to acquire a lock on a deleted edge.
-// The relationship lock still protects its state check. These temporary writes
-// hold locks until commit, and do not persist any new properties.
-func (r Neo4jRelationRepository) decidePendingRelation(ctx context.Context, fromId, toId int64, status domain.RelationStatus, friendOnly, remove bool) error {
-	params := map[string]any{
-		"fromId":     fromId,
-		"toId":       toId,
-		"status":     string(status),
-		"friendOnly": friendOnly,
-	}
-	query := `
-		MATCH (fromPerson:Profile {id: $fromId})
-		SET fromPerson._relation_decision_lock = true
-		REMOVE fromPerson._relation_decision_lock
-		WITH fromPerson
-		MATCH (fromPerson)-[r:Relation]->(toPerson:Profile {id: $toId})
-		SET r._decision_lock = true
-		REMOVE r._decision_lock
-		WITH r
-		WHERE r.status = 'PENDING' AND (NOT $friendOnly OR r.type = 'FRIEND')
-	`
+// Check existing requests only after acquiring the canonical pair locks.
+// Incompatible decisions cannot race a new block or a removed request.
+func (r Neo4jRelationRepository) decidePendingRelation(ctx context.Context, fromId int64, toId int64, status domain.RelationStatus, friendOnly, remove bool) error {
+	params := pairParams(fromId, toId)
+	params["status"] = string(status)
+	params["friendOnly"] = friendOnly
+	query := directedRelationPair + `
+        WHERE NOT EXISTS { MATCH (fromPerson)-[:Relation {type:'BLOCK'}]-(toPerson) }
+        MATCH (fromPerson)-[r:Relation]->(toPerson)
+        SET r._decision_lock = true
+        REMOVE r._decision_lock
+        WITH r
+        WHERE r.status = 'PENDING' AND (NOT $friendOnly OR r.type = 'FRIEND')
+    `
 	if remove {
 		query += "DELETE r RETURN 1"
 	} else {
@@ -164,38 +191,41 @@ func (r Neo4jRelationRepository) decidePendingRelation(ctx context.Context, from
 	return nil
 }
 
-// Lock the pair in canonical profile-ID order before matching its edge. This
-// coordinates both callers and the original sender's pending decisions, and
-// keeps a repeated removal from writing to an edge already deleted.
+// Unfriend removes only an accepted friendship, independent of direction.
 func (r *Neo4jRelationRepository) Unfriend(ctx context.Context, fromId int64, toId int64) error {
 	if fromId == toId {
 		return domain.ErrNoAcceptedFriendship
 	}
-	firstID, secondID := fromId, toId
-	if firstID > secondID {
-		firstID, secondID = secondID, firstID
-	}
-	result, err := neo4j.ExecuteQuery(ctx, r.driver, `
-		MATCH (first:Profile {id: $firstId})
-		SET first._relation_decision_lock = true
-		REMOVE first._relation_decision_lock
-		WITH first
-		MATCH (second:Profile {id: $secondId})
-		SET second._relation_decision_lock = true
-		REMOVE second._relation_decision_lock
-		WITH first, second
-		MATCH (first)-[r:Relation]-(second)
-		SET r._decision_lock = true
-		REMOVE r._decision_lock
-		WITH r
-		WHERE r.type = 'FRIEND' AND r.status = 'ACCEPTED'
-		DELETE r
-		RETURN 1`, map[string]any{"firstId": firstID, "secondId": secondID}, neo4j.EagerResultTransformer)
+	result, err := neo4j.ExecuteQuery(ctx, r.driver, lockRelationPair+`
+        MATCH (first)-[r:Relation]-(second)
+        SET r._decision_lock = true
+        REMOVE r._decision_lock
+        WITH r
+        WHERE r.type = 'FRIEND' AND r.status = 'ACCEPTED'
+        DELETE r
+        RETURN 1`, pairParams(fromId, toId), neo4j.EagerResultTransformer)
 	if err != nil {
 		return err
 	}
 	if len(result.Records) == 0 {
 		return domain.ErrNoAcceptedFriendship
+	}
+	return nil
+}
+
+func (r *Neo4jRelationRepository) Unblock(ctx context.Context, fromId int64, toId int64) error {
+	if fromId == toId {
+		return domain.ErrNoOwnedBlock
+	}
+	result, err := neo4j.ExecuteQuery(ctx, r.driver, directedRelationPair+`
+        MATCH (fromPerson)-[r:Relation {type:'BLOCK'}]->(toPerson)
+        DELETE r
+        RETURN 1`, pairParams(fromId, toId), neo4j.EagerResultTransformer)
+	if err != nil {
+		return err
+	}
+	if len(result.Records) == 0 {
+		return domain.ErrNoOwnedBlock
 	}
 	return nil
 }

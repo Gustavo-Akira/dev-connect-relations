@@ -56,6 +56,16 @@ removal, return 409. Pending invitations, blocks and other relationships are
 preserved; non-participants receive 403 and requests without JWT receive 401.
 Concurrent removals of the same friendship result in one successful removal.
 
+**Unblock a user**
+
+`PATCH /relation/unblock/:fromId/:toId` removes only the authenticated sender's
+directed `BLOCK` (204); absent or reverse blocks return 409, other actors
+403, no JWT 401, invalid or equal IDs 400. No previous friendship is restored.
+While blocked, `POST /relation` rejects incompatible changes with 409 in either
+direction (including reverse blocks in the single-edge model). A retry of the
+owner's block is allowed. Legacy acceptance rejects incompatible requests with
+its existing error status. Pair writes acquire locks in canonical ID order.
+
 **Technical Decisions**
 
 - Go + Gin: performance, simplicity, and static typing.

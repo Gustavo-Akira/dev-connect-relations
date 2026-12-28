@@ -39,13 +39,17 @@ func (c *RelationController) CreateRelation(ctx *gin.Context) {
 		return
 	}
 
-	relation, formatError := relation.NewRelation(createDTO.FromId, createDTO.TargetId, relation.RelationType(strings.ToUpper(createDTO.RelationType)), relation.RelationStatusPending)
+	newRelation, formatError := relation.NewRelation(createDTO.FromId, createDTO.TargetId, relation.RelationType(strings.ToUpper(createDTO.RelationType)), relation.RelationStatusPending)
 	if formatError != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": formatError.Error()})
 		return
 	}
-	savedRelation, createError := c.service.CreateRelation(ctx, *relation)
+	savedRelation, createError := c.service.CreateRelation(ctx, *newRelation)
 	if createError != nil {
+		if errors.Is(createError, relation.ErrActiveBlock) {
+			ctx.JSON(http.StatusConflict, gin.H{"error": "Active block prevents relation creation"})
+			return
+		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": createError.Error()})
 		return
 	}
@@ -161,6 +165,32 @@ func (c *RelationController) CancelRelation(ctx *gin.Context) {
 			return
 		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to cancel relation"})
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
+func (c *RelationController) Unblock(ctx *gin.Context) {
+	fromID, fromErr := strconv.ParseInt(ctx.Param("fromId"), 10, 64)
+	toID, toErr := strconv.ParseInt(ctx.Param("toId"), 10, 64)
+	if fromErr != nil || toErr != nil || fromID <= 0 || toID <= 0 || fromID == toID {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid fromId or toId"})
+		return
+	}
+	if err := CompareAndGetUserId(ctx, fromID); err != nil {
+		if err.Error() == "Unauthorized" {
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		} else {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "Forbidden"})
+		}
+		return
+	}
+	if err := c.service.Unblock(ctx, fromID, toID); err != nil {
+		if errors.Is(err, relation.ErrNoOwnedBlock) {
+			ctx.JSON(http.StatusConflict, gin.H{"error": "No owned block to remove"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to remove block"})
 		return
 	}
 	ctx.Status(http.StatusNoContent)
