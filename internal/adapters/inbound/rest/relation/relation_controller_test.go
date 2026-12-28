@@ -26,6 +26,7 @@ type mockRelationService struct {
 	AcceptErr        error
 	RejectErr        error
 	CancelErr        error
+	UnfriendErr      error
 	AcceptedFromID   int64
 	AcceptedToID     int64
 	PendingRelations []domainrelation.Relation
@@ -52,6 +53,10 @@ func (m *mockRelationService) RejectRelation(ctx context.Context, fromId int64, 
 
 func (m *mockRelationService) CancelRelation(ctx context.Context, fromId int64, toId int64) error {
 	return m.CancelErr
+}
+
+func (m *mockRelationService) Unfriend(ctx context.Context, fromId int64, toId int64) error {
+	return m.UnfriendErr
 }
 
 func (m *mockRelationService) GetAllRelationPendingByFromId(ctx context.Context, fromId int64) ([]domainrelation.Relation, error) {
@@ -87,6 +92,7 @@ func setupRouterWithService(svc domainrelation.IRelationService, useCase usecase
 	r.PATCH("/relation/accept/:fromId/:toId", ctrl.AcceptRelation)
 	r.PATCH("/relation/reject/:fromId/:toId", ctrl.RejectRelation)
 	r.PATCH("/relation/cancel/:fromId/:toId", ctrl.CancelRelation)
+	r.PATCH("/relation/unfriend/:fromId/:toId", ctrl.Unfriend)
 	r.GET("/relations/:fromId/pending", ctrl.GetAllRelationPendingByFromId)
 	return r
 }
@@ -408,6 +414,17 @@ func TestCancelRelationRepositoryError(t *testing.T) {
 	userID := int64(1)
 	router := setupRouterWithService(mock, &mockGetRelationsUseCase{}, true, &userID)
 	req := httptest.NewRequest(http.MethodPatch, "/relation/cancel/1/2", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.NotContains(t, w.Body.String(), "internal database detail")
+}
+
+func TestUnfriendRepositoryError(t *testing.T) {
+	mock := &mockRelationService{UnfriendErr: errors.New("internal database detail")}
+	userID := int64(2)
+	router := setupRouterWithService(mock, &mockGetRelationsUseCase{}, true, &userID)
+	req := httptest.NewRequest(http.MethodPatch, "/relation/unfriend/1/2", nil)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusInternalServerError, w.Code)

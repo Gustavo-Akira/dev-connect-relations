@@ -164,6 +164,42 @@ func (r Neo4jRelationRepository) decidePendingRelation(ctx context.Context, from
 	return nil
 }
 
+// Lock the pair in canonical profile-ID order before matching its edge. This
+// coordinates both callers and the original sender's pending decisions, and
+// keeps a repeated removal from writing to an edge already deleted.
+func (r *Neo4jRelationRepository) Unfriend(ctx context.Context, fromId int64, toId int64) error {
+	if fromId == toId {
+		return domain.ErrNoAcceptedFriendship
+	}
+	firstID, secondID := fromId, toId
+	if firstID > secondID {
+		firstID, secondID = secondID, firstID
+	}
+	result, err := neo4j.ExecuteQuery(ctx, r.driver, `
+		MATCH (first:Profile {id: $firstId})
+		SET first._relation_decision_lock = true
+		REMOVE first._relation_decision_lock
+		WITH first
+		MATCH (second:Profile {id: $secondId})
+		SET second._relation_decision_lock = true
+		REMOVE second._relation_decision_lock
+		WITH first, second
+		MATCH (first)-[r:Relation]-(second)
+		SET r._decision_lock = true
+		REMOVE r._decision_lock
+		WITH r
+		WHERE r.type = 'FRIEND' AND r.status = 'ACCEPTED'
+		DELETE r
+		RETURN 1`, map[string]any{"firstId": firstID, "secondId": secondID}, neo4j.EagerResultTransformer)
+	if err != nil {
+		return err
+	}
+	if len(result.Records) == 0 {
+		return domain.ErrNoAcceptedFriendship
+	}
+	return nil
+}
+
 func (r *Neo4jRelationRepository) GetAllRelationPendingByFromId(ctx context.Context, fromId int64) ([]domain.Relation, error) {
 	params := map[string]any{
 		"fromId": fromId,

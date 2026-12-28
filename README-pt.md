@@ -37,6 +37,15 @@ invertidas, já decididas ou de outro tipo retornam 409 sem alterar a relação.
 Outro usuário autenticado recebe 403 e a ausência do JWT retorna 401.
 Aceite e cancelamento concorrentes não podem ambos ter sucesso.
 
+**Desfazer uma amizade aceita**
+
+`PATCH /relation/unfriend/:fromId/:toId`. Qualquer participante autenticado
+pode remover uma relação `FRIEND/ACCEPTED` existente, independentemente da
+direção armazenada (HTTP 204). Amizades inexistentes ou inelegíveis,
+inclusive uma remoção repetida, retornam 409. Convites pendentes, bloqueios e
+outros vínculos são preservados; terceiros recebem 403 e a ausência do JWT
+retorna 401. Remoções concorrentes da mesma amizade têm apenas um sucesso.
+
 **Decisões Técnicas**
 - Go + Gin: performance, simplicidade e tipagem estática.
 - Neo4j: modelo natural para relações entre perfis, cidades e stacks; consultas de recomendação baseadas em grafos.

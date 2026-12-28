@@ -166,6 +166,34 @@ func (c *RelationController) CancelRelation(ctx *gin.Context) {
 	ctx.Status(http.StatusNoContent)
 }
 
+func (c *RelationController) Unfriend(ctx *gin.Context) {
+	fromID, fromErr := strconv.ParseInt(ctx.Param("fromId"), 10, 64)
+	toID, toErr := strconv.ParseInt(ctx.Param("toId"), 10, 64)
+	if fromErr != nil || toErr != nil || fromID <= 0 || toID <= 0 || fromID == toID {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid fromId or toId"})
+		return
+	}
+	if err := CompareAndGetUserId(ctx, fromID); err != nil {
+		if err.Error() == "Unauthorized" {
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+		if err := CompareAndGetUserId(ctx, toID); err != nil {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "Forbidden"})
+			return
+		}
+	}
+	if err := c.service.Unfriend(ctx, fromID, toID); err != nil {
+		if errors.Is(err, relation.ErrNoAcceptedFriendship) {
+			ctx.JSON(http.StatusConflict, gin.H{"error": "No accepted friendship to remove"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to remove friendship"})
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
 func (c *RelationController) GetAllRelationPendingByFromId(ctx *gin.Context) {
 	fromId := ctx.Param("fromId")
 

@@ -10,6 +10,7 @@ type IRelationService interface {
 	AcceptRelation(ctx context.Context, fromId int64, toId int64) error
 	RejectRelation(ctx context.Context, fromId int64, toId int64) error
 	CancelRelation(ctx context.Context, fromId int64, toId int64) error
+	Unfriend(ctx context.Context, fromId int64, toId int64) error
 	GetAllRelationPendingByFromId(ctx context.Context, fromId int64) ([]Relation, error)
 	GetRelationByFromIdAndToId(ctx context.Context, fromId int64, toId int64) (*Relation, error)
 }
@@ -46,6 +47,10 @@ func (s *RelationService) RejectRelation(ctx context.Context, fromId int64, toId
 
 func (s *RelationService) CancelRelation(ctx context.Context, fromId int64, toId int64) error {
 	return s.repository.CancelRelation(ctx, fromId, toId)
+}
+
+func (s *RelationService) Unfriend(ctx context.Context, fromId int64, toId int64) error {
+	return s.repository.Unfriend(ctx, fromId, toId)
 }
 
 func (s *RelationService) GetAllRelationPendingByFromId(ctx context.Context, fromId int64) ([]Relation, error) {
