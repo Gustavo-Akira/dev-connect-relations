@@ -62,6 +62,10 @@ func (m *MockRelationsRepository) RejectRelation(ctx context.Context, fromId int
 func (m *MockRelationsRepository) CancelRelation(ctx context.Context, fromId int64, toId int64) error {
 	return nil
 }
+func (m *MockRelationsRepository) Unblock(ctx context.Context, fromId int64, toId int64) error {
+	return nil
+}
+
 func (m *MockRelationsRepository) Unfriend(ctx context.Context, fromId int64, toId int64) error {
 	return nil
 }

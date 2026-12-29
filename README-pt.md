@@ -46,6 +46,16 @@ inclusive uma remoção repetida, retornam 409. Convites pendentes, bloqueios e
 outros vínculos são preservados; terceiros recebem 403 e a ausência do JWT
 retorna 401. Remoções concorrentes da mesma amizade têm apenas um sucesso.
 
+**Desbloquear usuário**
+
+`PATCH /relation/unblock/:fromId/:toId` remove apenas o `BLOCK` dirigido do
+remetente autenticado (204); bloqueios ausentes ou inversos retornam 409,
+terceiros 403, sem JWT 401, IDs inválidos ou iguais 400. Não restaura amizades.
+Enquanto bloqueado, `POST /relation` recusa alterações incompatíveis com 409
+em ambas as direções (inclusive bloqueio inverso no modelo de aresta única).
+Uma repetição do bloqueio pelo autor é permitida. O aceite legado mantém
+seu código de erro. Escritas do par usam locks em ordem canônica de ID.
+
 **Decisões Técnicas**
 - Go + Gin: performance, simplicidade e tipagem estática.
 - Neo4j: modelo natural para relações entre perfis, cidades e stacks; consultas de recomendação baseadas em grafos.

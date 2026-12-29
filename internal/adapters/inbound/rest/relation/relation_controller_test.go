@@ -59,6 +59,10 @@ func (m *mockRelationService) Unfriend(ctx context.Context, fromId int64, toId i
 	return m.UnfriendErr
 }
 
+func (m *mockRelationService) Unblock(ctx context.Context, fromId int64, toId int64) error {
+	return nil
+}
+
 func (m *mockRelationService) GetAllRelationPendingByFromId(ctx context.Context, fromId int64) ([]domainrelation.Relation, error) {
 	return m.PendingRelations, m.PendingErr
 }
