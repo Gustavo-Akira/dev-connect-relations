@@ -66,6 +66,28 @@ direction (including reverse blocks in the single-edge model). A retry of the
 owner's block is allowed. Legacy acceptance rejects incompatible requests with
 its existing error status. Pair writes acquire locks in canonical ID order.
 
+**List connections by category**
+
+`GET /relation/categories/:fromId/:category?page=0` is private to the
+authenticated profile identified by `fromId`. Categories are:
+
+- `incoming`: received FRIEND/PENDING requests.
+- `outgoing`: sent FRIEND/PENDING requests.
+- `friends`: FRIEND/ACCEPTED in either direction.
+- `blocks`: only blocks created by the authenticated profile.
+
+Returns `Category`, `Data`, `Page`, `TotalItems`, `TotalPages`, `HasNext` and
+`HasPrevious`. Each item preserves the stored FromID/ToID direction (for
+mutations) and includes CounterpartID/CounterpartName (for profile navigation).
+Pages contain up to 20 items, ordered by counterpart ID with edge ID as a
+tie-breaker; the category filter applies before the page and count. Empty
+pages return an empty array. Pagination is stable for an unchanged graph,
+not a snapshot across concurrent mutations. Invalid category/page returns
+400; another authenticated profile receives 403, no JWT cookie 401.
+Legacy list endpoints and shared authentication middleware are unchanged.
+An invalid cookie is rejected before the handler, with the middleware's
+existing error response (currently HTTP 200 with an error object, not a page).
+
 **Technical Decisions**
 
 - Go + Gin: performance, simplicity, and static typing.

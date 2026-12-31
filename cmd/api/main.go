@@ -57,6 +57,7 @@ func setRelation(router *gin.Engine, driver neo4j.DriverWithContext) relation.Re
 	repo := relationRepository.NewNeo4jRelationRepository(driver)
 	relation_service := relation.CreateRelationService(repo)
 	get_relations_by_from_id_use_case := usecases.GetRelationsPaged{Repo: repo}
+	router.GET("/relation/categories/:fromId/:category", relation_controller.GetCategoryPage(usecases.GetCategoryPage{Repo: repo}))
 	relation_controller := relation_controller.CreateNewRelationsController(relation_service, &get_relations_by_from_id_use_case)
 	router.POST("/relation", relation_controller.CreateRelation)
 	router.GET("/relation/:fromId", relation_controller.GetAllRelationsByFromId)
