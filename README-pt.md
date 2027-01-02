@@ -100,7 +100,8 @@ anuncia aos clientes do host. Quando a API roda no Docker Compose, usa
 
 **Testes**
 - Testes unitários estão organizados por pacote (`domain`, `adapters`, `application`).
-- Para testes de integração com Neo4j, há suporte para container Neo4j nos testes (ver `internal/tests/neo4j_container.go`).
+- O workflow Tests do GitHub Actions roda em PRs para main e pushes na main, com Go conforme go.mod e Docker para Testcontainers (Neo4j 5.20 com APOC).
+- Para executar a mesma suíte localmente, inicie o Docker e rode `go test ./... -count=1 -p=1 -v`. Os testes de integração iniciam seus próprios containers, sem Compose. Os pacotes rodam serialmente para limitar o consumo de recursos; falhas de testes ou containers tornam o check vermelho.
 
 
 Contribuições e issues são bem-vindas.

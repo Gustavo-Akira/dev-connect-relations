@@ -7,12 +7,11 @@ import (
 )
 
 func TestCreateStackRelation(t *testing.T) {
-	t.Parallel()
 	tests.SeedStackRelationships(t, driver)
 }
 
 func TestJaccardStackByProfileId(t *testing.T) {
-	t.Parallel()
+	tests.SeedStackRelationships(t, driver)
 	repo := relation.NewNeo4jStackRelationRepository(driver)
 	jaccardIndices, err := repo.JaccardIndexByProfileId(t.Context(), 1)
 	if err != nil {
@@ -24,7 +23,6 @@ func TestJaccardStackByProfileId(t *testing.T) {
 }
 
 func TestGetStackRelationByProfileId(t *testing.T) {
-	t.Parallel()
 
 	tests.SeedProfiles(t, driver)
 	tests.SeedStackRelationships(t, driver)
@@ -51,7 +49,6 @@ func TestGetStackRelationByProfileId(t *testing.T) {
 }
 
 func TestGetStackRelationByProfileIds(t *testing.T) {
-	t.Parallel()
 
 	tests.SeedProfiles(t, driver)
 	tests.SeedStackRelationships(t, driver)

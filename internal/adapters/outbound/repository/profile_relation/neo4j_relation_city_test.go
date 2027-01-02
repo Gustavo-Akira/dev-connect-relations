@@ -24,13 +24,11 @@ func TestMain(m *testing.M) {
 }
 
 func TestCreateCityRelation(t *testing.T) {
-	t.Parallel()
 
 	tests.SeedCityRelationships(t, driver)
 }
 
 func TestJaccardIndexByProfileId(t *testing.T) {
-	t.Parallel()
 	tests.SeedProfiles(t, driver)
 	tests.SeedCityRelationships(t, driver)
 
@@ -47,7 +45,6 @@ func TestJaccardIndexByProfileId(t *testing.T) {
 }
 
 func TestGetCityRelatedToProfileId(t *testing.T) {
-	t.Parallel()
 
 	tests.SeedProfiles(t, driver)
 	tests.SeedCityRelationships(t, driver)
@@ -74,7 +71,6 @@ func TestGetCityRelatedToProfileId(t *testing.T) {
 }
 
 func TestGetCityRelatedToProfileIds(t *testing.T) {
-	t.Parallel()
 
 	tests.SeedProfiles(t, driver)
 	tests.SeedCityRelationships(t, driver)

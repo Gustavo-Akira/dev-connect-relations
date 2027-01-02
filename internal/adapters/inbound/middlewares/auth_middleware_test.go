@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"devconnectrelations/internal/adapters/inbound/middlewares"
+	authadapter "devconnectrelations/internal/adapters/outbound/clients/auth"
 	authdomain "devconnectrelations/internal/domain/auth"
 
 	"github.com/gin-gonic/gin"
@@ -106,7 +107,7 @@ func TestMiddleware_WithInvalidCookie_Aborts401(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	called := false
-	mock := &mockAuthClientSpy{called: &called, retErr: http.ErrNoCookie}
+	mock := &mockAuthClientSpy{called: &called, retErr: authdomain.ErrUnauthorized}
 	var client authdomain.AuthClient = mock
 
 	mw := middlewares.NewAuthMiddleware(client)
@@ -128,5 +129,46 @@ func TestMiddleware_WithInvalidCookie_Aborts401(t *testing.T) {
 	}
 	if !called {
 		t.Fatalf("expected auth client to be called for present cookie")
+	}
+}
+
+// Exercise the actual HTTP adapter and middleware together, not just a mock error.
+func TestMiddleware_AuthServiceFailures(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   int
+	}{
+		{"unauthorized", http.StatusUnauthorized, "private details", http.StatusUnauthorized},
+		{"forbidden", http.StatusForbidden, "private details", http.StatusUnauthorized},
+		{"upstream unavailable", http.StatusServiceUnavailable, "private details", http.StatusBadGateway},
+		{"malformed response", http.StatusOK, "not-json", http.StatusBadGateway},
+		{"missing identity", http.StatusOK, `{}`, http.StatusBadGateway},
+		{"negative identity", http.StatusOK, `{"id":-1}`, http.StatusBadGateway},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+			router := gin.New()
+			router.Use(middlewares.NewAuthMiddleware(authadapter.NewAuthClient(server.URL)).Handler())
+			router.GET("/test", func(c *gin.Context) {
+				t.Error("failed authentication reached the route")
+			})
+			req := httptest.NewRequest(http.MethodGet, "/test", nil)
+			req.AddCookie(&http.Cookie{Name: "jwt", Value: "test-token"})
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("expected %d, got %d: %s", tc.want, rec.Code, rec.Body.String())
+			}
+			if rec.Body.String() != `{"error":"Unauthorized"}` && rec.Body.String() != `{"error":"Authentication service unavailable"}` {
+				t.Fatalf("unexpected error body: %s", rec.Body.String())
+			}
+		})
 	}
 }

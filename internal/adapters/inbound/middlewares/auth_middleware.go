@@ -1,8 +1,8 @@
 package middlewares
 
 import (
+	"errors"
 	"net/http"
-	"strings"
 
 	authclient "devconnectrelations/internal/domain/auth"
 
@@ -24,10 +24,17 @@ func (a *AuthMiddleware) Handler() gin.HandlerFunc {
 			ctx.Next()
 			return
 		}
-		token = strings.TrimPrefix(token, "")
 		user_id, err := a.Client.GetProfile(token)
 		if err != nil {
-			ctx.AbortWithStatusJSON(http.StatusOK, gin.H{"error": err.Error()})
+			if errors.Is(err, authclient.ErrUnauthorized) {
+				ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			} else {
+				ctx.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": "Authentication service unavailable"})
+			}
+			return
+		}
+		if user_id == nil || *user_id <= 0 {
+			ctx.AbortWithStatusJSON(http.StatusBadGateway, gin.H{"error": "Invalid authentication response"})
 			return
 		}
 		ctx.Set("userId", user_id)
