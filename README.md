@@ -151,6 +151,7 @@ configured Neo4j user must be authorized to create the constraint.
 
 - Unit tests are organized by package (domain, adapters, application).
 
-- For Neo4j integration tests, there is support for running a Neo4j container during tests (see internal/tests/neo4j_container.go).
+- The GitHub Actions Tests workflow runs on pull requests targeting main and pushes to main, using Go from go.mod and Docker for Testcontainers (Neo4j 5.20 with APOC).
+- To run the same suite locally, start Docker and run `go test ./... -count=1 -p=1 -v`. Integration tests start their own containers; no Compose stack is required. Packages run serially to limit container resource contention; test or container failures fail the check.
 
 Contributions and issues are welcome.

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	authdomain "devconnectrelations/internal/domain/auth"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -43,6 +44,9 @@ func doAuthRequest(client *http.Client, req *http.Request) (*int64, error) {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, authdomain.ErrUnauthorized
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
 	}
@@ -50,6 +54,9 @@ func doAuthRequest(client *http.Client, req *http.Request) (*int64, error) {
 	var authProfile ProfileMeResponse
 	if err := json.NewDecoder(resp.Body).Decode(&authProfile); err != nil {
 		return nil, err
+	}
+	if authProfile.ID <= 0 {
+		return nil, fmt.Errorf("invalid profile ID from auth service")
 	}
 	return &authProfile.ID, nil
 }
